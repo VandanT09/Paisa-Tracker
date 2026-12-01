@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<title>Paisa Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F3F5F9;--card:#fff;--ink:#14213D;--mute:#6B7690;--line:#E3E8F1;--acc:#FCA311;--cr:#13875F;--dr:#D62839;--on:#14213D}
+@media(prefers-color-scheme:dark){:root{--bg:#0C1322;--card:#16213A;--ink:#EEF2FA;--mute:#93A0BD;--line:#26334F;--cr:#37C795;--dr:#FF6B78;--on:#0C1322}}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+body{padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(84px + env(safe-area-inset-bottom,0px));max-width:560px;margin:auto}
+h1,h2,.big{font-family:Sora,system-ui,sans-serif}
+h2{font-size:16px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.big{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mute{color:var(--mute);font-size:13px}
+.cr{color:var(--cr)}.dr{color:var(--dr)}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--cr);border-radius:6px}
+.bar i.warn{background:var(--acc)}.bar i.over{background:var(--dr)}
+.tx{padding:10px 0;border-bottom:1px solid var(--line)}.tx:last-child{border:0}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;margin:2px 4px 2px 0;background:none;color:var(--ink)}
+.chip.ask{border-color:var(--acc);color:var(--acc);font-weight:600}
+textarea,input,select{width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 8px}
+button.p{width:100%;padding:12px;border:0;border-radius:12px;background:var(--ink);color:var(--on);font:600 15px Sora,system-ui;cursor:pointer}
+button.s{background:none;border:1px solid var(--line);color:var(--ink);padding:8px 12px;border-radius:10px;font:inherit}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));max-width:560px;margin:auto}
+nav button{flex:1;background:none;border:0;color:var(--mute);padding:10px 0;font:600 13px Sora,system-ui}
+nav button.on{color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+.sec{display:none}.sec.on{display:block}
+dialog{border:0;border-radius:18px;padding:20px;max-width:340px;width:90%;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#000a}
+dialog.guilt{border:3px solid var(--dr)}
+.cols{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:8px}
+.cols div{flex:1;text-align:center;font-size:11px;color:var(--mute)}
+.cols b{display:block;background:var(--acc);border-radius:5px 5px 0 0;min-height:2px}
+</style></head><body>
+<div class="row"><h1 style="font-size:20px">Paisa Tracker</h1><span class="mute" id="mon"></span></div>
+
+<section class="sec on" id="home">
+ <div class="card">
+  <div class="mute">Balance this month</div><div class="big" id="bal"></div>
+  <div class="row" style="margin-top:8px"><div><div class="mute">Credit</div><b class="cr" id="inc"></b></div><div style="text-align:right"><div class="mute">Debit</div><b class="dr" id="exp"></b></div></div>
+  <div id="limbox"></div>
+ </div>
+ <h2>Transactions</h2><div class="card" id="list"></div>
+</section>
+
+<section class="sec" id="add">
+ <h2>Paste a bank or UPI SMS</h2>
+ <div class="card">
+  <textarea id="sms" rows="4" placeholder="Rs.450 debited from A/c XX1234 to VPA swiggy@icici ..."></textarea>
+  <button class="p" onclick="addSms()">Read and add</button>
+  <p class="mute" style="margin-top:8px">Tip: set up auto-capture (see the setup notes) and this happens by itself.</p>
+ </div>
+ <h2>Quick add (cash or anything)</h2>
+ <div class="card">
+  <input id="mq" placeholder="e.g. paid 120 for auto, got 500 cash">
+  <button class="p" id="mb" onclick="quick()">Add</button>
+  <p class="mute" style="margin-top:8px">Works without AI. With a Gemini key it understands plain sentences.</p>
+ </div>
+ <h2>Backup</h2>
+ <div class="card row"><button class="s" onclick="exp_()">Export</button><button class="s" onclick="document.getElementById('imp').click()">Import</button><input id="imp" type="file" hidden onchange="imp_(this)"></div>
+</section>
+
+<section class="sec" id="week">
+ <h2>Weekly analysis</h2><div id="wk"></div>
+</section>
+
+<section class="sec" id="lim">
+ <h2>Spending limits (monthly)</h2>
+ <div class="card"><label class="mute">Overall limit ₹</label><input id="lt" type="number" inputmode="decimal" onchange="setLim()">
+ <label class="mute">Weekly limit ₹</label><input id="lw" type="number" inputmode="decimal" onchange="setLim()">
+ <div id="lc"></div>
+ <p class="mute">Payments always go through and are recorded. The app only makes sure you notice.</p></div>
+ <h2>Smart AI (optional, free)</h2>
+ <div class="card"><input id="gk" type="password" placeholder="Gemini API key" onchange="saveKey()"><input id="gm" placeholder="Model" onchange="saveKey()">
+ <p class="mute">Get a free key at aistudio.google.com. Only the payee name, like “Swiggy”, is sent to Gemini. Your SMS, balance and account number never leave the phone. Without a key the app still learns from your taps.</p></div>
+ <h2>Categories</h2>
+ <div class="card"><input id="nc" placeholder="New category name"><button class="p" onclick="newCat()">Add category</button></div>
+</section>
+
+<nav><button class="on" data-t="home">Home</button><button data-t="add">Add</button><button data-t="week">Week</button><button data-t="lim">Limits</button></nav>
+<dialog id="dlg"></dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const fm=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+let S;try{S=JSON.parse(localStorage.getItem('pt'))}catch(e){}
+S=S||{tx:[],model:{},cats:['Food','Groceries','Transport','Shopping','Bills','Rent','Entertainment','Health','Other'],inc:['Salary','Refund','Other income'],lim:{total:0,cat:{}},seen:{},over:{}};
+S.memo=S.memo||{};S.lim.week=S.lim.week||0;
+const save=()=>{try{localStorage.setItem('pt',JSON.stringify(S))}catch(e){}};
+
+/* ---------- parsing ---------- */
+function parse(raw){
+ const t=raw.replace(/,/g,'').split(/Not\s*(?:you|u)\b/i)[0];
+ let amt=null;
+ for(const x of t.matchAll(/(?:rs\.?|inr|₹)\s*[:.]?\s*(\d+(?:\.\d+)?)/gi)){
+  if(/bal\w*[\s:.]*$/i.test(t.slice(Math.max(0,x.index-12),x.index)))continue;
+  amt=parseFloat(x[1]);break}
+ if(amt==null){const m=t.match(/(\d+(?:\.\d+)?)\s*(?:rs|inr)\b/i);if(m)amt=parseFloat(m[1])}
+ if(amt==null)return null;
+ const d=t.search(/debited|\bdr\b|\bspent\b|\bpaid\b|\bsent\b|withdrawn|purchase|payment of/i),c=t.search(/credited|\bcr\b|received|deposited|refund/i);
+ if(d<0&&c<0)return null;
+ const type=(c<0||(d>=0&&d<c))?'debit':'credit';
+ let party='';
+ const info=t.match(/UPI\/(?:CR|DR|P2A|P2M)?\/?\d*\/?([A-Za-z][A-Za-z .&]{2,30})/i);
+ if(info)party=info[1].trim();
+ const t2=t.replace(/\b(?:your\s+)?(?:sb\s+)?(?:a\/c|account)\s*[*x]*\s*\d*/gi,' ');
+ if(!party){for(const x of t2.matchAll(/\b(?:to|from|at|towards|by)\s+(?:VPA\s+)?([A-Za-z0-9@._&\/-]+(?:\s+[A-Za-z0-9&.\/-]+){0,4})/gi)){
+  let v=x[1].split(/\s+(?:on|ref|upi|via|is|a\/c|ac|avl|bal|utr|call|sms)\b/i)[0];
+  v=v.replace(/^(?:(?:to|from|vpa|by)\s+)+/i,'').replace(/\b\d{6,}\b/g,'').replace(/\s+/g,' ').replace(/[.,:;\/-]+$/,'').trim();
+  if(v.length>2&&!/^(a\/?c|account|your|ac|xx)/i.test(v)&&!/^[\d\s]+$/.test(v)){party=v;break}}}
+ return{amt,type,party:party||'Unknown',raw};
+}
+
+/* ---------- learning categoriser (no hardcoded keywords) ---------- */
+const toks=s=>[...new Set(s.toLowerCase().replace(/[^a-z@ ]/g,' ').split(/\s+/).filter(w=>w.length>2&&!/^(rs|inr|upi|vpa|ref|debited|credited|from|your|bank|the|and|for|with|has|been|info|xx|neft|imps|rtgs|transfer|mb|fv|india|ltd)$/.test(w)))];
+function learn(tx){const k=tx.type;S.model[k]=S.model[k]||{};const c=S.model[k][tx.cat]=S.model[k][tx.cat]||{_n:0};toks(tx.party).forEach(w=>{c[w]=(c[w]||0)+1;c._n++});}
+function predict(type,party,raw){
+ const mm=S.memo[type+'|'+party.toLowerCase()];if(mm)return mm;
+ const M=S.model[type];if(!M)return'';
+ const T=toks(party);let best='',bs=-1e9,hit=0;
+ const V=new Set();Object.values(M).forEach(c=>Object.keys(c).forEach(w=>V.add(w)));
+ for(const cat in M){let s=0,h=0;T.forEach(w=>{if(M[cat][w])h++;s+=Math.log(((M[cat][w]||0)+1)/(M[cat]._n+V.size+1))});
+  if(h>0&&s>bs){bs=s;best=cat;hit=h}}
+ return hit?best:'';
+}
+
+/* ---------- data ---------- */
+const mk=d=>d.getFullYear()+'-'+d.getMonth();
+const inMonth=()=>S.tx.filter(t=>mk(new Date(t.ts))==mk(new Date()));
+function add(p){
+ const key=p.raw?p.raw.replace(/\s+/g,' ').trim().slice(0,120):'';
+ if(key&&S.seen[key])return toast('Already added');
+ if(key)S.seen[key]=1;
+ const tx={id:Date.now()+Math.random(),ts:Date.now(),type:p.type,amt:p.amt,party:p.party,raw:p.raw||'',cat:predict(p.type,p.party,p.raw)};
+ S.tx.unshift(tx);
+ if(tx.cat)learn(tx);
+ save();render();
+ if(tx.type=='debit')checkLimit(tx);
+ if(!tx.cat&&S.key)aiCat(tx);
+}
+async function gem(p){
+ if(!S.key)return null;
+ try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+(S.gm||'gemini-3.5-flash-lite')+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify({contents:[{parts:[{text:p}]}]})});
+ const j=await r.json();return j.candidates[0].content.parts[0].text.trim()}catch(e){return null}}
+async function aiCat(tx){
+ const L=tx.type=='debit'?S.cats:S.inc;
+ const r=await gem(`Pick the single best category for an Indian payment ${tx.type=='debit'?'paid to':'received from'} "${tx.party}". Categories: ${L.join(', ')}. Reply with exactly one category from the list, or Unknown.`);
+ const c=r&&L.find(x=>x.toLowerCase()==r.replace(/[^\w &]/g,'').trim().toLowerCase());
+ if(!c)return;
+ tx.cat=c;S.memo[tx.type+'|'+tx.party.toLowerCase()]=c;save();render();
+ if(tx.type=='debit')checkLimit(tx,true);
+}
+function addSms(){const p=parse($('#sms').value);if(!p)return toast('Couldn’t find an amount or debit/credit in that text');$('#sms').value='';add(p);show('home')}
+async function quick(){
+ const q=$('#mq').value.trim();if(!q)return;
+ const b=$('#mb');b.disabled=true;b.textContent='Adding…';
+ let p=null;
+ const r=await gem(`Parse this note about money into JSON only, no markdown: {"type":"debit" or "credit","amount":number,"merchant":"short name"}. Note: "${q.replace(/"/g,"'")}"`);
+ try{const j=JSON.parse(r.replace(/```json|```/g,'').trim());if(j.amount>0)p={type:j.type=='credit'?'credit':'debit',amt:+j.amount,party:String(j.merchant||q).slice(0,40),raw:''}}catch(e){}
+ if(!p){const m=q.match(/\d+(?:\.\d+)?/);if(m)p={type:/got|received|credit|salary|earned|refund/i.test(q)?'credit':'debit',amt:+m[0],party:q.replace(m[0],'').replace(/\b(paid|pay|for|got|received|rs|inr|spent|cash)\b/gi,'').replace(/\s+/g,' ').trim()||'Cash',raw:''}}
+ b.disabled=false;b.textContent='Add';
+ if(!p)return toast('Include an amount, like “paid 120 for auto”');
+ $('#mq').value='';add(p);show('home');
+}
+function setCat(id,cat){const t=S.tx.find(x=>x.id==id);t.cat=cat;learn(t);S.memo[t.type+'|'+t.party.toLowerCase()]=cat;save();$('#dlg').close();render();if(t.type=='debit')checkLimit(t,true)}
+function del(id){S.tx=S.tx.filter(x=>x.id!=id);save();$('#dlg').close();render()}
+function pick(id){const t=S.tx.find(x=>x.id==id);const L=t.type=='debit'?S.cats:S.inc;
+ dlg(`<b>${esc(t.party)}</b><div class="mute">${fm(t.amt)} · pick a category, I’ll remember it</div><div style="margin:10px 0">${L.map(c=>`<button class="chip" onclick="setCat(${t.id},'${c}')">${c}</button>`).join('')}</div><button class="s" onclick="del(${t.id})">Delete transaction</button> <button class="s" onclick="dlgc()">Close</button>`)}
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function newCat(){const v=$('#nc').value.trim();if(v&&!S.cats.includes(v)){S.cats.splice(-1,0,v);save();render();$('#nc').value=''}}
+function saveKey(){S.key=$('#gk').value.trim();S.gm=$('#gm').value.trim()||'gemini-3.5-flash-lite';save();toast('AI settings saved')}
+function setLim(){S.lim.total=parseFloat($('#lt').value)||0;S.lim.week=parseFloat($('#lw').value)||0;S.lim.cat={};document.querySelectorAll('[data-c]').forEach(i=>{if(+i.value)S.lim.cat[i.dataset.c]=+i.value});save();render()}
+
+/* ---------- limit nudge ---------- */
+function checkLimit(tx,catOnly){
+ const ms=inMonth().filter(t=>t.type=='debit');const tot=ms.reduce((a,t)=>a+t.amt,0);
+ let msg='';
+ const wk=S.tx.filter(t=>t.type=='debit'&&t.ts>=weekStart(0)).reduce((a,t)=>a+t.amt,0);
+ if(!catOnly&&S.lim.total&&tot>S.lim.total){
+  const n=S.over[mk(new Date())]=(S.over[mk(new Date())]||0)+1;save();
+  const by=tot-S.lim.total;
+  const lines=[`You’ve crossed your monthly limit by ${fm(by)}.`,`Again. ${fm(by)} over the limit you set for yourself.`,`That’s ${n} payments past your limit. You’re ${fm(by)} over. Is this really needed?`];
+  msg=lines[Math.min(n-1,2)]+` <div class="mute" style="margin-top:8px">Your limit: ${fm(S.lim.total)} · Spent: ${fm(tot)}</div>`;
+ }else if(!catOnly&&S.lim.week&&wk>S.lim.week){
+  msg=`This week you’ve spent ${fm(wk)}, which is ${fm(wk-S.lim.week)} over your weekly limit of ${fm(S.lim.week)}.`;
+ }else if(tx.cat&&S.lim.cat[tx.cat]){
+  const ct=ms.filter(t=>t.cat==tx.cat).reduce((a,t)=>a+t.amt,0);
+  if(ct>S.lim.cat[tx.cat])msg=`${tx.cat} is ${fm(ct-S.lim.cat[tx.cat])} over its limit of ${fm(S.lim.cat[tx.cat])}.`;
+ }
+ if(msg){try{window.Android?Android.vibrate():navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  dlg(`<h2 style="color:var(--dr);margin:0 0 8px">Limit crossed</h2><p>${msg}</p><p class="mute" style="margin:10px 0">Payment is saved. Just a nudge.</p><button class="p" onclick="dlgc()">I understand</button>`,true)}
+ else if(!catOnly&&S.lim.total&&tot>S.lim.total*.8)toast('Careful: 80% of your monthly limit is used')
+}
+
+/* ---------- render ---------- */
+function render(){
+ const m=inMonth(),inc=sum(m,'credit'),ex=sum(m,'debit');
+ $('#mon').textContent=new Date().toLocaleString('en-IN',{month:'long',year:'numeric'});
+ $('#bal').textContent=fm(inc-ex);$('#inc').textContent='+'+fm(inc);$('#exp').textContent='−'+fm(ex);
+ const l=S.lim.total,p=l?ex/l*100:0;
+ $('#limbox').innerHTML=l?`<div class="row" style="margin-top:12px"><span class="mute">Limit ${fm(l)}</span><span class="mute">${Math.round(p)}% used</span></div><div class="bar"><i class="${p>100?'over':p>80?'warn':''}" style="width:${Math.min(p,100)}%"></i></div>`:`<p class="mute" style="margin-top:10px">No limit set. Add one in Limits.</p>`;
+ $('#list').innerHTML=S.tx.length?S.tx.slice(0,60).map(t=>`<div class="tx"><div class="row"><b>${esc(t.party)}</b><b class="${t.type=='debit'?'dr':'cr'}">${t.type=='debit'?'−':'+'}${fm(t.amt)}</b></div><div class="row"><span class="mute">${new Date(t.ts).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</span><button class="chip ${t.cat?'':'ask'}" onclick="pick(${t.id})">${t.cat||'Tap to categorise'}</button></div></div>`).join(''):'<p class="mute">Nothing yet. Paste an SMS in Add, or set up auto-capture.</p>';
+ $('#lt').value=l||'';$('#lw').value=S.lim.week||'';$('#gk').value=S.key||'';$('#gm').value=S.gm||'gemini-3.5-flash-lite';
+ $('#lc').innerHTML='<p class="mute" style="margin:6px 0">Per-category limits (optional)</p>'+S.cats.map(c=>`<div class="row"><span>${c}</span><input data-c="${c}" type="number" inputmode="decimal" style="width:110px" value="${S.lim.cat[c]||''}" onchange="setLim()"></div>`).join('');
+ week();
+}
+const sum=(a,t)=>a.filter(x=>x.type==t).reduce((s,x)=>s+x.amt,0);
+function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)-7*off);return d.getTime()}
+function week(){
+ const a=weekStart(0),b=weekStart(1),W=7*864e5;
+ const tw=S.tx.filter(t=>t.ts>=a),lw=S.tx.filter(t=>t.ts>=b&&t.ts<a);
+ const ex=sum(tw,'debit'),pe=sum(lw,'debit'),inc=sum(tw,'credit');
+ const cats={};tw.filter(t=>t.type=='debit').forEach(t=>{const c=t.cat||'Uncategorised';cats[c]=(cats[c]||0)+t.amt});
+ const sorted=Object.entries(cats).sort((x,y)=>y[1]-x[1]);
+ const days=[0,0,0,0,0,0,0];tw.filter(t=>t.type=='debit').forEach(t=>days[Math.floor((t.ts-a)/864e5)]+=t.amt);
+ const mx=Math.max(...days,1);
+ let ins='No spending this week yet.';
+ if(sorted.length){const[c,v]=sorted[0];ins=`Most of your money went to <b>${c}</b>: ${fm(v)} (${Math.round(v/ex*100)}% of the week).`;
+  if(pe)ins+=` Spending is ${ex>pe?'up':'down'} ${Math.abs(Math.round((ex-pe)/pe*100))}% from last week.`}
+ $('#wk').innerHTML=`<div class="card"><p>${ins}</p></div>
+ <div class="card"><div class="row"><div><div class="mute">Spent</div><b class="dr big" style="font-size:22px">${fm(ex)}</b></div><div style="text-align:right"><div class="mute">Received</div><b class="cr big" style="font-size:22px">${fm(inc)}</b></div></div><div class="mute" style="margin-top:6px">Last week spent: ${fm(pe)}</div></div>
+ <div class="card"><b>By category</b>${sorted.map(([c,v])=>`<div style="margin-top:10px"><div class="row"><span>${c}</span><span>${fm(v)}</span></div><div class="bar"><i style="width:${v/sorted[0][1]*100}%"></i></div></div>`).join('')||'<p class="mute">Nothing to show.</p>'}</div>
+ <div class="card"><b>By day</b><div class="cols">${days.map((v,i)=>`<div><b style="height:${v/mx*70}px"></b>${'MTWTFSS'[i]}</div>`).join('')}</div></div>`;
+}
+
+/* ---------- ui helpers ---------- */
+function dlg(h,g){const d=$('#dlg');if(d.open)d.close();d.className=g?'guilt':'';d.innerHTML=h;d.showModal()}
+function dlgc(){$('#dlg').close()}
+function toast(m){dlg(`<p>${m}</p><button class="p" style="margin-top:10px" onclick="dlgc()">OK</button>`)}
+function show(t){document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+function exp_(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)]));a.download='paisa-backup.json';a.click()}
+function imp_(i){const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);save();render()}catch(e){toast('Invalid backup file')}};r.readAsText(i.files[0])}
+
+/* ---------- auto-capture hook: open  yourapp/#sms=<text> ---------- */
+function hash(){const h=location.hash;if(h.startsWith('#sms=')){const p=parse(decodeURIComponent(h.slice(5)));history.replaceState(null,'',location.pathname);if(p)add(p)}}
+addEventListener('hashchange',hash);
+window.nativeSms=t=>{const p=parse(t);if(p)add(p)};
+render();hash();
+</script></body></html>
