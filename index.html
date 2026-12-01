@@ -62,7 +62,8 @@ dialog.guilt{border:3px solid var(--dr)}
   <p class="mute" style="margin-top:8px">Works without AI. With a Gemini key it understands plain sentences.</p>
  </div>
  <h2>Backup</h2>
- <div class="card row"><button class="s" onclick="exp_()">Export</button><button class="s" onclick="document.getElementById('imp').click()">Import</button><input id="imp" type="file" hidden onchange="imp_(this)"></div>
+ <div class="card"><div class="row"><button class="s" onclick="exp_()">Export (copy and share)</button><button class="s" onclick="imp_()">Import (paste)</button></div>
+ <textarea id="bk" rows="3" placeholder="To restore: paste your backup text here, then tap Import"></textarea></div>
 </section>
 
 <section class="sec" id="week">
@@ -234,8 +235,8 @@ function dlgc(){$('#dlg').close()}
 function toast(m){dlg(`<p>${m}</p><button class="p" style="margin-top:10px" onclick="dlgc()">OK</button>`)}
 function show(t){document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
-function exp_(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)]));a.download='paisa-backup.json';a.click()}
-function imp_(i){const r=new FileReader();r.onload=()=>{try{S=JSON.parse(r.result);save();render()}catch(e){toast('Invalid backup file')}};r.readAsText(i.files[0])}
+function exp_(){const j=JSON.stringify({...S,key:undefined});try{if(window.Android){Android.copy(j);Android.share(j);return toast('Backup copied. Share it to somewhere safe, like Keep or WhatsApp to yourself.')}}catch(e){}const x=document.createElement('a');x.href=URL.createObjectURL(new Blob([j]));x.download='paisa-backup.json';x.click()}
+function imp_(){const t=$('#bk').value.trim();if(!t)return toast('Paste your backup text in the box first');try{const d=JSON.parse(t);if(!d.tx)throw 0;S={...d,key:S.key,gm:S.gm};S.memo=S.memo||{};save();$('#bk').value='';render();toast('Backup restored')}catch(e){toast('That doesn’t look like a valid backup')}}
 
 /* ---------- auto-capture hook: open  yourapp/#sms=<text> ---------- */
 function hash(){const h=location.hash;if(h.startsWith('#sms=')){const p=parse(decodeURIComponent(h.slice(5)));history.replaceState(null,'',location.pathname);if(p)add(p)}}
