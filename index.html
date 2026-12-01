@@ -40,8 +40,9 @@ dialog.guilt{border:3px solid var(--dr)}
 <div class="row"><h1 style="font-size:20px">Paisa Tracker</h1><span class="mute" id="mon"></span></div>
 
 <section class="sec on" id="home">
+ <div class="card" id="balcard"></div>
  <div class="card">
-  <div class="mute">Balance this month</div><div class="big" id="bal"></div>
+  <div class="mute">Net this month (credit − debit)</div><div class="big" id="bal"></div>
   <div class="row" style="margin-top:8px"><div><div class="mute">Credit</div><b class="cr" id="inc"></b></div><div style="text-align:right"><div class="mute">Debit</div><b class="dr" id="exp"></b></div></div>
   <div id="limbox"></div>
  </div>
@@ -91,7 +92,7 @@ const $=s=>document.querySelector(s);
 const fm=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 let S;try{S=JSON.parse(localStorage.getItem('pt'))}catch(e){}
 S=S||{tx:[],model:{},cats:['Food','Groceries','Transport','Shopping','Bills','Rent','Entertainment','Health','Other'],inc:['Salary','Refund','Other income'],lim:{total:0,cat:{}},seen:{},over:{}};
-S.memo=S.memo||{};const BK='__GEMINI_KEY__';if(!S.key&&!BK.startsWith('__'))S.key=BK;S.lim.week=S.lim.week||0;
+S.memo=S.memo||{};S.bal=S.bal||{};const BK='__GEMINI_KEY__';if(!S.key&&!BK.startsWith('__'))S.key=BK;S.lim.week=S.lim.week||0;
 const save=()=>{try{localStorage.setItem('pt',JSON.stringify(S))}catch(e){}};
 
 /* ---------- parsing ---------- */
@@ -114,7 +115,8 @@ function parse(raw){
   let v=x[1].split(/\s+(?:on|ref|upi|via|is|a\/c|ac|avl|bal|utr|call|sms)\b/i)[0];
   v=v.replace(/^(?:(?:to|from|vpa|by)\s+)+/i,'').replace(/\b\d{6,}\b/g,'').replace(/\s+/g,' ').replace(/[.,:;\/-]+$/,'').trim();
   if(v.length>2&&!/^(a\/?c|account|your|ac|xx)/i.test(v)&&!/^[\d\s]+$/.test(v)){party=v;break}}}
- return{amt,type,party:party||'Unknown',raw};
+ const bm=t.match(/(?:avl\.?\s*bal(?:ance)?|bal(?:ance)?)\s*(?:is)?\s*(?:rs\.?|inr|₹)?\s*[:.]?\s*(\d+(?:\.\d+)?)/i),ac=t.match(/a\/c\s*[*x]*\s*(\d{3,6})/i);
+ return{amt,type,party:party||'Unknown',raw,bal:bm?parseFloat(bm[1]):null,acct:ac?ac[1].slice(-4):'main'};
 }
 
 /* ---------- learning categoriser (no hardcoded keywords) ---------- */
@@ -137,6 +139,7 @@ function add(p){
  const key=p.raw?p.raw.replace(/\s+/g,' ').trim().slice(0,120):'';
  if(key&&S.seen[key])return toast('Already added');
  if(key)S.seen[key]=1;
+ if(p.bal!=null)S.bal[p.acct||'main']={amt:p.bal,ts:Date.now()};
  const tx={id:Date.now()+Math.random(),ts:Date.now(),type:p.type,amt:p.amt,party:p.party,raw:p.raw||'',cat:predict(p.type,p.party,p.raw)};
  S.tx.unshift(tx);
  if(tx.cat)learn(tx);
@@ -202,6 +205,7 @@ function checkLimit(tx,catOnly){
 function render(){
  const m=inMonth(),inc=sum(m,'credit'),ex=sum(m,'debit');
  $('#mon').textContent=new Date().toLocaleString('en-IN',{month:'long',year:'numeric'});
+ balCard();
  $('#bal').textContent=fm(inc-ex);$('#inc').textContent='+'+fm(inc);$('#exp').textContent='−'+fm(ex);
  const l=S.lim.total,p=l?ex/l*100:0;
  $('#limbox').innerHTML=l?`<div class="row" style="margin-top:12px"><span class="mute">Limit ${fm(l)}</span><span class="mute">${Math.round(p)}% used</span></div><div class="bar"><i class="${p>100?'over':p>80?'warn':''}" style="width:${Math.min(p,100)}%"></i></div>`:`<p class="mute" style="margin-top:10px">No limit set. Add one in Limits.</p>`;
@@ -210,6 +214,15 @@ function render(){
  $('#lc').innerHTML='<p class="mute" style="margin:6px 0">Per-category limits (optional)</p>'+S.cats.map(c=>`<div class="row"><span>${c}</span><input data-c="${c}" type="number" inputmode="decimal" style="width:110px" value="${S.lim.cat[c]||''}" onchange="setLim()"></div>`).join('');
  week();
 }
+function balCard(){
+ const ac=Object.entries(S.bal||{});
+ let h='<div class="mute">Bank balance</div>';
+ if(ac.length)h+=ac.map(([k,v])=>`<div class="row"><span class="big" style="font-size:26px">${fm(v.amt)}</span><span class="mute">${k=='main'?'':'••'+k+' · '}${new Date(v.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span></div>`).join('')+'<div class="mute">Read from your latest bank SMS</div>';
+ else if(S.open!=null){const c=S.tx.filter(t=>t.ts>=S.openTs&&t.raw);h+=`<div class="big" style="font-size:26px">${fm(S.open+sum(c,'credit')-sum(c,'debit'))}</div><div class="mute">Estimated from your starting balance</div>`}
+ else h+='<p class="mute">Appears after your next bank SMS. Or enter it now:</p><div class="row"><input id="ob" type="number" inputmode="decimal" placeholder="Current balance ₹" style="margin:0"><button class="s" onclick="setOpen()">Set</button></div>';
+ $('#balcard').innerHTML=h;
+}
+function setOpen(){const v=parseFloat($('#ob').value);if(isNaN(v))return;S.open=v;S.openTs=Date.now();save();render()}
 const sum=(a,t)=>a.filter(x=>x.type==t).reduce((s,x)=>s+x.amt,0);
 function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)-7*off);return d.getTime()}
 function week(){
