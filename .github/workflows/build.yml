@@ -83,6 +83,9 @@ jobs:
           package com.paisa.tracker
           import android.Manifest
           import android.app.Activity
+          import android.content.ClipData
+          import android.content.ClipboardManager
+          import android.content.Intent
           import android.os.Build
           import android.os.Bundle
           import android.os.Vibrator
@@ -101,6 +104,8 @@ jobs:
               w.settings.domStorageEnabled = true
               w.addJavascriptInterface(object {
                 @JavascriptInterface fun vibrate() { (getSystemService(VIBRATOR_SERVICE) as Vibrator).vibrate(400) }
+                @JavascriptInterface fun copy(t: String) { runOnUiThread { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("backup", t)) } }
+                @JavascriptInterface fun share(t: String) { runOnUiThread { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Save backup")) } }
               }, "Android")
               w.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(v: WebView?, u: String?) { ready = true; flush() }
