@@ -90,7 +90,7 @@ const $=s=>document.querySelector(s);
 const fm=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 let S;try{S=JSON.parse(localStorage.getItem('pt'))}catch(e){}
 S=S||{tx:[],model:{},cats:['Food','Groceries','Transport','Shopping','Bills','Rent','Entertainment','Health','Other'],inc:['Salary','Refund','Other income'],lim:{total:0,cat:{}},seen:{},over:{}};
-S.memo=S.memo||{};S.lim.week=S.lim.week||0;
+S.memo=S.memo||{};const BK='__GEMINI_KEY__';if(!S.key&&!BK.startsWith('__'))S.key=BK;S.lim.week=S.lim.week||0;
 const save=()=>{try{localStorage.setItem('pt',JSON.stringify(S))}catch(e){}};
 
 /* ---------- parsing ---------- */
