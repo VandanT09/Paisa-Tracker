@@ -89,10 +89,13 @@ dialog.guilt{border:3px solid var(--dr)}
 
 <script>
 const $=s=>document.querySelector(s);
-const fm=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const r2=n=>Math.round(n*100)/100;
+const fm=n=>'₹'+r2(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const fb=n=>r2(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 let S;try{S=JSON.parse(localStorage.getItem('pt'))}catch(e){}
 S=S||{tx:[],model:{},cats:['Food','Groceries','Transport','Shopping','Bills','Rent','Entertainment','Health','Other'],inc:['Salary','Refund','Other income'],lim:{total:0,cat:{}},seen:{},over:{}};
-S.memo=S.memo||{};S.bal=S.bal||{};const BK='__GEMINI_KEY__';if(!S.key&&!BK.startsWith('__'))S.key=BK;S.lim.week=S.lim.week||0;
+S.memo=S.memo||{};S.bal=S.bal||{};
+if(S.balance==null){const e=Object.entries(S.bal)[0];if(e){S.balance=e[1].amt;S.acct=e[0]=='main'?'':e[0];S.balTs=e[1].ts}else if(S.open!=null){S.balance=S.open;S.balTs=S.openTs}}const BK='__GEMINI_KEY__';if(!S.key&&!BK.startsWith('__'))S.key=BK;S.lim.week=S.lim.week||0;
 const save=()=>{try{localStorage.setItem('pt',JSON.stringify(S))}catch(e){}};
 
 /* ---------- parsing ---------- */
@@ -139,7 +142,8 @@ function add(p){
  const key=p.raw?p.raw.replace(/\s+/g,' ').trim().slice(0,120):'';
  if(key&&S.seen[key])return toast('Already added');
  if(key)S.seen[key]=1;
- if(p.bal!=null)S.bal[p.acct||'main']={amt:p.bal,ts:Date.now()};
+ if(p.bal!=null){S.balance=p.bal;S.acct=p.acct=='main'?'':p.acct;S.balTs=Date.now()}
+ else if(S.balance!=null){S.balance=r2(S.balance+(p.type=='credit'?p.amt:-p.amt));S.balTs=Date.now()}
  const tx={id:Date.now()+Math.random(),ts:Date.now(),type:p.type,amt:p.amt,party:p.party,raw:p.raw||'',cat:predict(p.type,p.party,p.raw)};
  S.tx.unshift(tx);
  if(tx.cat)learn(tx);
@@ -172,7 +176,7 @@ async function quick(){
  $('#mq').value='';add(p);show('home');
 }
 function setCat(id,cat){const t=S.tx.find(x=>x.id==id);t.cat=cat;learn(t);S.memo[t.type+'|'+t.party.toLowerCase()]=cat;save();$('#dlg').close();render();if(t.type=='debit')checkLimit(t,true)}
-function del(id){S.tx=S.tx.filter(x=>x.id!=id);save();$('#dlg').close();render()}
+function del(id){const t=S.tx.find(x=>x.id==id);if(t&&S.balance!=null&&t.ts>=S.balTs-1000)S.balance=r2(S.balance+(t.type=='credit'?-t.amt:t.amt));S.tx=S.tx.filter(x=>x.id!=id);save();$('#dlg').close();render()}
 function pick(id){const t=S.tx.find(x=>x.id==id);const L=t.type=='debit'?S.cats:S.inc;
  dlg(`<b>${esc(t.party)}</b><div class="mute">${fm(t.amt)} · pick a category, I’ll remember it</div><div style="margin:10px 0">${L.map(c=>`<button class="chip" onclick="setCat(${t.id},'${c}')">${c}</button>`).join('')}</div><button class="s" onclick="del(${t.id})">Delete transaction</button> <button class="s" onclick="dlgc()">Close</button>`)}
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -215,14 +219,11 @@ function render(){
  week();
 }
 function balCard(){
- const ac=Object.entries(S.bal||{});
- let h='<div class="mute">Bank balance</div>';
- if(ac.length)h+=ac.map(([k,v])=>`<div class="row"><span class="big" style="font-size:26px">${fm(v.amt)}</span><span class="mute">${k=='main'?'':'••'+k+' · '}${new Date(v.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span></div>`).join('')+'<div class="mute">Read from your latest bank SMS</div>';
- else if(S.open!=null){const c=S.tx.filter(t=>t.ts>=S.openTs&&t.raw);h+=`<div class="big" style="font-size:26px">${fm(S.open+sum(c,'credit')-sum(c,'debit'))}</div><div class="mute">Estimated from your starting balance</div>`}
- else h+='<p class="mute">Appears after your next bank SMS. Or enter it now:</p><div class="row"><input id="ob" type="number" inputmode="decimal" placeholder="Current balance ₹" style="margin:0"><button class="s" onclick="setOpen()">Set</button></div>';
- $('#balcard').innerHTML=h;
+ const v=S.balance==null?'':fb(S.balance);
+ const when=S.balTs?(S.acct?'••'+S.acct+' · ':'')+new Date(S.balTs).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
+ $('#balcard').innerHTML=`<div class="mute">Bank balance</div><div class="row"><div class="row" style="flex:1;gap:4px;justify-content:flex-start"><span class="big" style="font-size:26px">₹</span><input id="hb" inputmode="decimal" value="${v}" onfocus="this.value=this.value.replace(/,/g,'')" onchange="homeBal(this.value)" style="font:800 26px Sora,system-ui;border:0;border-bottom:1px dashed var(--line);background:none;padding:2px 0;margin:0;border-radius:0;width:100%"></div><span class="mute" style="white-space:nowrap">${when}</span></div><div class="mute">Read from your latest bank SMS</div>`;
 }
-function setOpen(){const v=parseFloat($('#ob').value);if(isNaN(v))return;S.open=v;S.openTs=Date.now();save();render()}
+function homeBal(x){const v=parseFloat(String(x).replace(/,/g,''));if(!isNaN(v)){S.balance=r2(v);S.balTs=Date.now();save()}render()}
 const sum=(a,t)=>a.filter(x=>x.type==t).reduce((s,x)=>s+x.amt,0);
 function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)-7*off);return d.getTime()}
 function week(){
@@ -255,5 +256,7 @@ function imp_(){const t=$('#bk').value.trim();if(!t)return toast('Paste your bac
 function hash(){const h=location.hash;if(h.startsWith('#sms=')){const p=parse(decodeURIComponent(h.slice(5)));history.replaceState(null,'',location.pathname);if(p)add(p)}}
 addEventListener('hashchange',hash);
 window.nativeSms=t=>{const p=parse(t);if(p)add(p)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+setInterval(()=>{const a=document.activeElement;if(!a||!/INPUT|TEXTAREA/.test(a.tagName))render()},60000);
 render();hash();
 </script></body></html>
